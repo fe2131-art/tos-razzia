@@ -1,0 +1,147 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official Razzia image
+    # (ralex91/razzia on Docker
+    # Hub), version-pinned to
+    # the 4.1.1 tag for amd64
+    # and arm64 (verified from
+    # the Docker Hub and
+    # registry APIs), not
+    # latest. The image is
+    # bundled unmodified.
+    # Razzia is MIT licensed,
+    # bundled dependencies
+    # under their own licences,
+    # and the Razzia name is a
+    # trademark of its owner;
+    # it is not affiliated with
+    # any other quiz platform
+    # (see the .lang, disclosed
+    # in all 26 languages). It
+    # is a quiz game platform
+    # for smaller events in one
+    # container on this one
+    # port. No external
+    # database is used.
+    image: ralex91/razzia:4.1.1
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # Official layout:
+    # /app/config holds the
+    # quizzes, saved results,
+    # uploaded media, optional
+    # branding and the
+    # generated manager
+    # password file, all inside
+    # the TOS app data folder.
+    # Privacy: anyone who can
+    # read the app data folder
+    # can read the quizzes,
+    # results, media and
+    # manager password; protect
+    # and back it up. Deleting
+    # the app data folder
+    # deletes them (disclosed
+    # in all 26 languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/app/config
+    # Web interface only (3000
+    # inside the container) at
+    # http://<NAS>:18367/.
+    # Players join a game with
+    # the room code and need no
+    # account; the manager
+    # interface at /manager
+    # requires the password
+    # generated randomly on
+    # first start and stored in
+    # manager-password.txt in
+    # the app data folder; no
+    # fixed or packaged
+    # password exists. There
+    # is no rate limit on
+    # manager password attempts
+    # upstream. The HTTP is
+    # unencrypted, so use it
+    # only on a trusted LAN and
+    # never expose it to the
+    # internet: anyone who can
+    # reach it can join games.
+    # Only this one host port
+    # is published. A restart
+    # ends running games and
+    # sessions (see the .lang,
+    # disclosed in all 26
+    # languages).
+    ports:
+      - "18367:3000"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - PUID=1000
+      - PGID=1000
+    # user: "0:0" is DELIBERATE
+    # and required for first
+    # start: the wrapper below
+    # must generate and store
+    # the manager password in
+    # /app/config and the image
+    # s6 scripts must chown the
+    # config and nginx folders;
+    # they then drop privileges
+    # via su-exec and nginx and
+    # the socket server run as
+    # the unprivileged uid
+    # 1000 (PUID/PGID above),
+    # never as root. This
+    # root-start reason is
+    # disclosed in the .lang in
+    # all 26 languages and in
+    # the submission Remarks.
+    # Third-party API
+    # disclosure: no external
+    # service is contacted by
+    # default or otherwise;
+    # quizzes, games and
+    # results stay on this NAS
+    # and only the players and
+    # manager who connect to
+    # this port communicate
+    # with it. This is
+    # disclosed in the .lang
+    # in all 26 languages.
+    user: "0:0"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /app/config
+        if [ ! -s /app/config/manager-password.txt ]; then
+          head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n' > /app/config/manager-password.txt
+          chmod 600 /app/config/manager-password.txt
+        fi
+        MANAGER_PASSWORD=$(cat /app/config/manager-password.txt)
+        export MANAGER_PASSWORD
+        exec s6-svscan /etc/s6
+    healthcheck:
+      # No wget or curl in the
+      # image; Node is present.
+      # Probe the web UI on port
+      # 3000 (verified live in a
+      # sidecar container: exit
+      # 0 running, exit 1 wrong
+      # port). Proxy variables
+      # are removed so they
+      # cannot divert the probe.
+      test: ["CMD-SHELL", "unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; node -e \"fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+x-app-meta:
+  web:
+    port: 18367
+    protocol: http
