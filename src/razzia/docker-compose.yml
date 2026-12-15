@@ -81,24 +81,13 @@ services:
       - TZ=${TZ:-Asia/Shanghai}
       - PUID=1000
       - PGID=1000
-    # user: "0:0" is DELIBERATE
-    # and required for first
-    # start: the wrapper below
-    # must generate and store
-    # the manager password in
-    # /app/config and the image
-    # s6 scripts must chown the
-    # config and nginx folders;
-    # they then drop privileges
-    # via su-exec and nginx and
-    # the socket server run as
-    # the unprivileged uid
-    # 1000 (PUID/PGID above),
-    # never as root. This
-    # root-start reason is
-    # disclosed in the .lang in
-    # all 26 languages and in
-    # the submission Remarks.
+    # V1 remediation 2026-12-15 (campaign batch B4): runs as the
+    # unprivileged uid 1000 (PUID/PGID above), the uid nginx and
+    # the socket server already ran as after the image s6
+    # scripts' privilege drop. The TOS installer chowns the app
+    # data folder (/app/config) to this UID. The s6 scripts'
+    # chown step is now a no-op for this UID; if a script aborts
+    # on it, that must be caught at launch verification.
     # Third-party API
     # disclosure: no external
     # service is contacted by
@@ -111,7 +100,7 @@ services:
     # with it. This is
     # disclosed in the .lang
     # in all 26 languages.
-    user: "0:0"
+    user: "1000:1000"
     entrypoint:
       - /bin/sh
       - -c
